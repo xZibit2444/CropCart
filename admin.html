@@ -595,6 +595,13 @@
       return crypto.randomUUID();
     }
 
+    function showContainerMessage(container, message, color = 'var(--muted)') {
+      const paragraph = document.createElement('p');
+      paragraph.style.color = color;
+      paragraph.textContent = message;
+      container.replaceChildren(paragraph);
+    }
+
     async function checkAuth() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
@@ -633,7 +640,7 @@
 
     async function loadSubmissions() {
       const container = document.getElementById('submissions-list');
-      container.innerHTML = '<p style="color: var(--muted);">Loading submissions...</p>';
+      showContainerMessage(container, 'Loading submissions...');
 
       try {
         const [waitlist, earlyAccess, farms, newsletter] = await Promise.all([
@@ -651,39 +658,64 @@
         ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
         if (submissions.length === 0) {
-          container.innerHTML = '<p style="color: var(--muted);">No submissions yet.</p>';
+          showContainerMessage(container, 'No submissions yet.');
           return;
         }
 
-        container.innerHTML = submissions.map(sub => `
-          <div class="submission-item">
-            <div class="submission-header">
-              <div>
-                <span class="submission-type">${sub.type}</span>
-                <span style="margin-left: 8px; font-size: 11px; color: var(--muted);">ID: ${sub.id}</span>
-              </div>
-              <div class="submission-meta">${new Date(sub.created_at).toLocaleString()}</div>
-            </div>
-            <div class="submission-content">
-              ${sub.name ? `<div class="submission-field"><strong>Name</strong>${sub.name}</div>` : ''}
-              ${sub.email ? `<div class="submission-field"><strong>Email</strong>${sub.email}</div>` : ''}
-              ${sub.business_type ? `<div class="submission-field"><strong>Business Type</strong>${sub.business_type}</div>` : ''}
-              ${sub.location ? `<div class="submission-field"><strong>Location</strong>${sub.location}</div>` : ''}
-              ${sub.farm_name ? `<div class="submission-field"><strong>Farm Name</strong>${sub.farm_name}</div>` : ''}
-              ${sub.products ? `<div class="submission-field"><strong>Products</strong>${sub.products}</div>` : ''}
-              ${sub.owner_id ? `<div class="submission-field"><strong>Owner ID</strong>${sub.owner_id}</div>` : ''}
-            </div>
-          </div>
-        `).join('');
+        const fragment = document.createDocumentFragment();
+        submissions.forEach(sub => {
+          const item = document.createElement('div');
+          item.className = 'submission-item';
+
+          const header = document.createElement('div');
+          header.className = 'submission-header';
+          const identifiers = document.createElement('div');
+          const type = document.createElement('span');
+          type.className = 'submission-type';
+          type.textContent = sub.type;
+          const id = document.createElement('span');
+          id.style.cssText = 'margin-left: 8px; font-size: 11px; color: var(--muted);';
+          id.textContent = `ID: ${sub.id}`;
+          identifiers.append(type, id);
+
+          const date = document.createElement('div');
+          date.className = 'submission-meta';
+          date.textContent = new Date(sub.created_at).toLocaleString();
+          header.append(identifiers, date);
+
+          const content = document.createElement('div');
+          content.className = 'submission-content';
+          [
+            ['Name', sub.name],
+            ['Email', sub.email],
+            ['Business Type', sub.business_type],
+            ['Location', sub.location],
+            ['Farm Name', sub.farm_name],
+            ['Products', sub.products],
+            ['Owner ID', sub.owner_id]
+          ].forEach(([label, value]) => {
+            if (!value) return;
+            const field = document.createElement('div');
+            field.className = 'submission-field';
+            const fieldLabel = document.createElement('strong');
+            fieldLabel.textContent = label;
+            field.append(fieldLabel, document.createTextNode(String(value)));
+            content.append(field);
+          });
+
+          item.append(header, content);
+          fragment.append(item);
+        });
+        container.replaceChildren(fragment);
       } catch (error) {
         console.error('Error loading submissions:', error);
-        container.innerHTML = `<p style="color: var(--error);">Error loading submissions: ${error.message}</p>`;
+        showContainerMessage(container, `Error loading submissions: ${error.message}`, 'var(--error)');
       }
     }
 
     async function loadPosts() {
       const container = document.getElementById('posts-list');
-      container.innerHTML = '<p style="color: var(--muted);">Loading posts...</p>';
+      showContainerMessage(container, 'Loading posts...');
 
       try {
         const { data, error } = await supabase.from('blog_posts').select('*').order('created_at', { ascending: false });
@@ -691,29 +723,65 @@
         if (error) throw error;
 
         if (!data || data.length === 0) {
-          container.innerHTML = '<p style="color: var(--muted);">No posts yet. Create your first post above.</p>';
+          showContainerMessage(container, 'No posts yet. Create your first post above.');
           return;
         }
 
-        container.innerHTML = data.map(post => `
-          <div class="post-item" data-id="${post.id}">
-            <div class="post-info">
-              <h3>${post.title}</h3>
-              <p>${post.category} &bull; ${new Date(post.created_at).toLocaleDateString()} &bull; ${post.read_time || 'N/A'}</p>
-              <p style="margin-top: 4px; font-size: 11px; color: var(--muted);">ID: ${post.id}</p>
-              ${post.author_name ? `<p style="font-size: 11px; color: var(--muted);">Author: ${post.author_name}</p>` : ''}
-              ${post.owner_id ? `<p style="font-size: 11px; color: var(--muted);">Owner: ${post.owner_id}</p>` : ''}
-              <p style="margin-top: 8px; color: var(--fg); font-size: 14px; line-height: 1.5;">${post.content.substring(0, 150)}...</p>
-            </div>
-            <div class="post-actions">
-              <button class="btn btn-secondary" onclick="editPost('${post.id}')">Edit</button>
-              <button class="btn btn-danger" onclick="deletePost('${post.id}')">Delete</button>
-            </div>
-          </div>
-        `).join('');
+        const fragment = document.createDocumentFragment();
+        data.forEach(post => {
+          const item = document.createElement('div');
+          item.className = 'post-item';
+          item.dataset.id = post.id;
+
+          const info = document.createElement('div');
+          info.className = 'post-info';
+          const title = document.createElement('h3');
+          title.textContent = post.title;
+
+          const metadata = document.createElement('p');
+          metadata.textContent = `${post.category} • ${new Date(post.created_at).toLocaleDateString()} • ${post.read_time || 'N/A'}`;
+          const id = document.createElement('p');
+          id.style.cssText = 'margin-top: 4px; font-size: 11px; color: var(--muted);';
+          id.textContent = `ID: ${post.id}`;
+          info.append(title, metadata, id);
+
+          if (post.author_name) {
+            const author = document.createElement('p');
+            author.style.cssText = 'font-size: 11px; color: var(--muted);';
+            author.textContent = `Author: ${post.author_name}`;
+            info.append(author);
+          }
+          if (post.owner_id) {
+            const owner = document.createElement('p');
+            owner.style.cssText = 'font-size: 11px; color: var(--muted);';
+            owner.textContent = `Owner: ${post.owner_id}`;
+            info.append(owner);
+          }
+
+          const excerpt = document.createElement('p');
+          excerpt.style.cssText = 'margin-top: 8px; color: var(--fg); font-size: 14px; line-height: 1.5;';
+          excerpt.textContent = `${post.content.substring(0, 150)}...`;
+          info.append(excerpt);
+
+          const actions = document.createElement('div');
+          actions.className = 'post-actions';
+          const editButton = document.createElement('button');
+          editButton.className = 'btn btn-secondary';
+          editButton.textContent = 'Edit';
+          editButton.addEventListener('click', () => window.editPost(post.id));
+          const deleteButton = document.createElement('button');
+          deleteButton.className = 'btn btn-danger';
+          deleteButton.textContent = 'Delete';
+          deleteButton.addEventListener('click', () => window.deletePost(post.id));
+          actions.append(editButton, deleteButton);
+
+          item.append(info, actions);
+          fragment.append(item);
+        });
+        container.replaceChildren(fragment);
       } catch (error) {
         console.error('Error loading posts:', error);
-        container.innerHTML = `<p style="color: var(--error);">Error loading posts: ${error.message}</p>`;
+        showContainerMessage(container, `Error loading posts: ${error.message}`, 'var(--error)');
       }
     }
 
